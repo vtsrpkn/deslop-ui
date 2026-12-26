@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Polling Fixture</title>
+</head>
+<body>
+  <main>
+    <h1>Live stream</h1>
+    <p id="tick">Waiting...</p>
+  </main>
+  <script>
+    let n = 0;
+    const ping = () => fetch("/api/ping").then(() => {
+      document.getElementById("tick").textContent = "Tick " + (++n);
+    }).catch(() => {});
+    ping();
+    setInterval(ping, 250);
+  </script>
+</body>
+</html>

@@ -1,108 +1,74 @@
 ---
 name: fix-ui
-description: Fix, audit, or redesign clunky, generic, or AI-generated web interfaces. Combines Impeccable, Vercel Web Interface Guidelines, Anti UI Slop, Make Interfaces Feel Better, Taste Skill, Emil Design Engineering, affectUI, gwevans/deslop-ui, Motivated Move UI smell checks, and P0-P2 frontend structural audits with Playwright browser QA.
+description: Audit, polish, fix, or redesign an existing web UI that feels clunky, generic, or AI-generated. Covers interaction friction, excess chrome and copy, layout, accessibility, and real-browser Playwright QA across HTML/CSS, React, Vue, Svelte, Rails, Django, and HTMX. Skip for greenfield design from a blank page, native mobile or desktop apps, email templates, backend-only work, or copy-only edits with no UI change.
 ---
 
 # fix-ui
 
-Skill for repairing clunky, generic, or AI-generated web apps. Fix interaction friction first, cut unmotivated chrome and copy second, refine layout and tactile details third, and verify everything in a real browser with inspected screenshots. When a project has its own design rules, follow the project.
+Repair clunky, generic, or AI-generated web interfaces without breaking product behavior or replacing a project's visual identity.
 
-## Source stack
+## Modes and change tiers
 
-Load [frameworks.md](./references/frameworks.md) for detailed rules and CSS recipes from each source.
+Classify every edit with this request-based test. When unsure, assign the higher tier.
 
-| Source | Owns |
-| --- | --- |
-| **Impeccable** ([repo](https://github.com/pbakaus/impeccable), [site](https://impeccable.style)) | Product/design context (`PRODUCT.md` / `DESIGN.md`), critique/distill/polish/quieter/bolder/typeset lenses, AI-slop floor |
-| **Vercel Web Interface Guidelines** ([repo](https://github.com/vercel-labs/web-interface-guidelines)) | Accessibility, focus, keyboard, forms, `scrollbar-gutter: stable`, `tabular-nums`, typography polish, `file:line` audit format |
-| **Anti UI Slop** ([uizze.com](https://uizze.com)) | Real-world reference grounding, upfront design contract, full edge-state matrix (loading, empty, error, long content), finish gate |
-| **Make Interfaces Feel Better** ([article](https://jakub.kr/writing/details-that-make-interfaces-feel-better), [skill](https://github.com/jakubkrehel/make-interfaces-feel-better)) | Concentric radii (`outer = inner + padding`), optical alignment, layered hairline shadows, tactile `:active` press, borderless inline edits, 44x44px hit areas |
-| **Taste Skill** ([repo](https://github.com/Leonxlnx/taste-skill), [site](https://tasteskill.dev)) | Macro art direction, deliberate typography and layout hierarchy, 3-second clarity, real desktop and mobile browser check |
-| **Emil Design Engineering** ([repo](https://github.com/emilkowalski/skills)) | Purposeful motion (`150-250ms`, ease-out/spring, never linear/ease-in, never scale from `0`), optimistic UI + Undo toasts, morphing feedback, `Before / After / Why` output |
-| **affectUI** ([affectui.com](https://affectui.com)) | Agent- and AI-native UI beyond chat bubbles: human-in-the-loop review queues, shimmer/streaming states, warning/confidence chips, tool-call traces, autonomy controls |
-| **gwevans `deslop-ui`** ([SKILL.md](https://github.com/gwevans/skills/blob/main/skills/deslop-ui/SKILL.md)) | Deletion-first UI minimalism: text and label hygiene, one fact per page, no colored left borders/sparkles/separator joins, proximity and layout discipline, URL-backed tabs/filters, full-row click, single skeleton, no nested modals, zombie-code cleanup |
-| **Motivated Move UI smells** ([frameworks.md](./references/frameworks.md#2-self-contained-companion-checklists)) | Motivated Move rule and 8 LLM UI smells (monospace eyebrows, context leakage, fake telemetry, purple slop, card inception, emoji chrome, marketing filler, oatmeal/serif overcorrection) |
-| **Frontend structural audit** ([frameworks.md](./references/frameworks.md#2-self-contained-companion-checklists)) | Ordered P0 -> P1 -> P2 structural audit (component APIs, parameterized data/props, shared tokens, no fixture screens or boolean-mode soup) |
+- **Tier C (contract or semantics):** alters any request the browser sends (URL, method, parameters, body, or commit timing), alters a server response, route, schema, or auth check, or removes an existing confirmation guard (such as `onsubmit="return confirm()"`).
+- **Tier B (client interaction, same server contract):** alters client state, event handlers, focus management, pending or optimistic behavior, or URL history while keeping server requests and contracts unchanged.
+- **Tier A (presentation):** alters markup, CSS, tokens, layout, copy, or accessible labels and landmarks with zero change to requests or client behavior.
 
-## Branches
+Pick the narrowest mode that solves the named symptom (not the verb in the prompt: "fix the clipped label" is `polish`, not `fix`).
 
-- **Fix / Redesign (default):** Run Steps 1-5 and patch the code directly.
-- **Large redesign (with design tools):** If Paper, Figma, or Subframe is available, sketch about 3 structurally different options and wait for a choice before coding. Use any installed design MCPs for product research first.
-- **Audit-only** (user asks for review without edits): Run Step 1 plus browser and screenshot inspection (if runnable), return the top 5-8 findings (`P0`/`P1`/`P2`, `file:line`, `Before / After / Why`), and end with `If I had to change only one thing: ...`.
-- **AI / Agent-driven UI:** Read the affectUI and review-queue section in [frameworks.md](./references/frameworks.md) before designing Step 2.
+| Mode | Entry | Tier ceiling | Stop or pause rule | Exit |
+| --- | --- | --- | --- | --- |
+| `audit` | Review or critique requested, or edits are not allowed | None (read-only) | Never edit files or trigger mutating browser actions | Up to 8 substantiated findings (`0` is valid) with `file:line`, tier, priority, `Before / After / Why`, and one "change this first" |
+| `polish` | Visual, layout, truncation, copy, or single-component presentation defect | Tier A on named surface | If a fix needs Tier B or C, report it as a follow-up instead of applying it | Named defect fixed; project checks and targeted QA pass |
+| `fix` (default for flow or page cleanup) | Page or flow cleanup, interaction friction, or de-slop pass | Tier A and B in view layer of named surface | Pause before Tier C, sibling page edits, or brand token replacement | Primary flow works, Keep Test applied, QA passes with zero regressions |
+| `redesign` | Explicit request to restructure layout, flow, or visual direction | Tier A and B after alignment; Tier C item by item | Pause if direction involves unapproved material choices; skip pausing when the user already supplied an approved mockup or spec | Approved contract implemented; QA passes |
+
+## Scope and approval boundaries
+
+Scope applies before every other rule. A higher-priority problem found outside scope goes into the report, not into the diff.
+
+- **Pause and show a 5-line contract (`Job / Scope / Direction / Behavior / Proof`) before coding** when: (a) any change is Tier C, (b) a `redesign` has unapproved structural or visual choices, (c) a change replaces brand tokens (palette, typeface, logo treatment), (d) edits leave the named surface, or (e) deletion reaches beyond local view-layer orphans. In non-interactive runs, apply only the non-pausing subset and list the rest under `Proposed, not applied`.
+- **Sibling pages:** Inspect sibling screens to learn existing conventions, but do not edit them unless requested. Before changing a shared component, check its consumers, preserve defaults or add a scoped variant, and verify at least one other consumer. List unrelated drift under `Same issue elsewhere`.
+- **Dead code:** Delete only local view-layer code orphaned directly by your diff, after confirming zero repo-wide references. Never delete routes, endpoints, handlers, migrations, schema fields, jobs, feature flags, analytics events, or shared i18n keys without approval; list them under `Possibly unused, not removed`.
+- **Design tools:** Use external design tools only when the user asks or supplies a design artifact. Tool availability is never permission to create files or upload screenshots or project data.
+
+## Priority order
+
+When rules conflict inside scope, higher numbers yield to lower numbers:
+
+1. **Safety and data integrity:** auth, CSRF, persistence, confirmation on irreversible or externally consequential actions, required business and legal copy.
+2. **Accessibility and operability (WCAG 2.2 AA floor):** semantic structure, keyboard reach, accessible names, contrast, visible focus, target size, reduced motion, and layout stability.
+3. **Project identity and requirements:** explicit user instructions, then written design rules, tokens, and components, then the implicit visual language shared across three or more existing screens.
+4. **User workflow:** task completion, truthful feedback, and error recovery.
+5. **Subtraction:** remove chrome and copy that fail the Keep Test.
+6. **Micro-craft:** spacing, typography, optical alignment, depth, and motion.
+
+## De-slop Keep Test
+
+- **Unconditional bans (no brand exception):** invented metrics or testimonials, status indicators with no backing state, copy leaking internal stack or prompt details, helper text restating its label, and unhelpful duplicate facts.
+- **Default-delete tells:** delete AI chrome and visual noise by default (decorative purple/indigo gradients, glows, sparkles, emoji chrome, colored left-border accents, nested bordered cards, monospace eyebrows, resting-state pills, decorative KPI tiles; full 8-smell catalogue in [visual.md](./references/visual.md)).
+- **Closed Keep Test:** Keep a default-delete tell only when backed by one of three reasons: (1) **Project source** (explicit token, design doc, shared component, or pre-existing screen convention; justifies the token, not gratuitous usage), (2) **Real actionable state** (changes over time and alters user action), or (3) **Required instruction** (needed before acting to avoid error). Visual interest, friendliness, unsupported "brand feel", and "it was already there" are not valid reasons. Report one `Kept: <tell type>, <evidence>` line per retained tell type per surface.
+- **Remove, do not restyle:** Outside `redesign`, deleting a tell never licenses a new palette, typeface, theme, or radius scale. Fall back to existing project tokens or the plainest values already in the codebase. Light or dark mode, dense data tables, and brand colors are project facts, not defects.
+
+## Reference loading
+
+Load only the references needed for the current task:
+
+- Changing how an action submits, updates, confirms, focuses, filters, navigates, or handles AI/agent workflows: read [behavior.md](./references/behavior.md).
+- Visual de-slop, layout, typography, copy, or CSS work wider than a single trivial tweak: read `references/visual.md` (linked above).
+- Baseline capture or Step 5 verification whenever a runnable browser target exists: read [browser-qa.md](./references/browser-qa.md).
 
 ## Workflow
 
-### Step 1: Establish contract and diagnose friction
-
-Read the routes, mutation handlers, templates/components, and existing CSS tokens before touching styles. If the app is runnable, open it live first so the diagnosis rests on real behavior.
-
-- Flag interaction friction: full-page `303`/form reloads on routine clicks, confirm modals where Undo belongs, always-open config forms pushing work below the fold, missing loading/optimistic/empty/error states, hard-coded fixtures, and server round-trips for small client-side filters.
-- When refactoring React or multi-component code, apply the P0 -> P1 -> P2 structural audit in [frameworks.md](./references/frameworks.md) first (and read a local `audit-ai-frontend` skill if installed) to fix data and component shape before styling.
-- Write a brief contract (3-5 lines in your reasoning or notes): primary user job, layout shape, palette/token direction, and the top P0/P1 fixes.
-
-*Done when:* the design contract and top P0/P1 interaction and structural fixes are explicit.
-
-### Step 2: Fix app behavior and collapse chrome
-
-Apply **Emil Design Engineering**, **affectUI**, **Anti UI Slop**, and **gwevans `deslop-ui`**:
-
-- Replace full-page reloads on routine mutations (approve, reject, save, delete, toggle) with optimistic in-place JSON updates, crisp exit/enter motion, and a single bottom **Undo toast (`Z`)** instead of blocking confirmation modals. Never nest modals; pick or propose a different pattern.
-- Sync live counts, tab badges, and related summaries directly from the mutation response. Keep tabs and filters in the URL so views are shareable and survive a refresh.
-- Show one layout-matching skeleton or disabled in-flight button state during slow async actions. Never chain skeletons or flash an empty state while loading. Run search and filtering on small loaded lists client-side in 0ms.
-- Make full list and table rows clickable, with a cue visible before hover. Show a summary first and cap long lists with `Show more`. Keep at most **one filled primary button per view**.
-- Collapse stacked headers, redundant `<h1>` banners, and always-open forms into one calm translucent topbar plus compact inline controls (such as a split primary CTA with a popover for secondary options) so primary work sits above the fold on a 14-inch laptop and narrow screens.
-- Cover every edge state: loading, empty, error, and long or unusual content. Hide sections that do not apply. Show an empty state with a CTA (explaining what the user gains) only when the user can add missing data or when nudging adoption or upsell. Upsell and promotional UI is an exception: it may use color, repeat a CTA, and show locked features.
-- For AI and agent workflows, use explicit review/approval queues, non-blocking warning or confidence chips, visible progress/trace states, and auto-growing borderless inline editing.
-- Reuse existing components, apply improvements consistently across sibling pages, and delete obsolete plumbing and zombie code whenever you remove UI.
-
-*Done when:* the primary flow completes without a full-page reload, tabs/filters persist in the URL, and main work is visible above the fold on desktop and mobile.
-
-### Step 3: De-slop and craft visual details
-
-Apply **Impeccable**, **Make Interfaces Feel Better**, **Taste Skill**, **gwevans `deslop-ui`**, and the Motivated Move checklist in [frameworks.md](./references/frameworks.md):
-
-- **Copy and text hygiene:** Delete every word the user does not need in order to act. Show each fact once per page, using customer words and one term per concept. Write plain, literal copy with no slogans, cute headings, `"X, not Y"` phrasing, or invented placeholder metrics (`6,545+ happy customers`, `7x faster`). Name buttons for the exact action (`Create X`, not `Submit`). Give each HTML input one label only (no permanent sublabel except error states); move optional secondary explanations into tooltips. Ban eyebrow labels, zero-padded numbering (`01`, `02`), all-caps labels, separator-joined text (`word · word`, `a | b`), and decorative symbols (`¶`, `§`).
-- **Less UI and Motivated Move:** Cut low-value data (unnecessary counts, timestamps, KPI tiles, share bars) unless actionable. Use the fewest borders possible, never nest borders or cards, and **never use a colored left border as an accent**. Use badges only for exceptions, color only for meaning (type size and weight build hierarchy first), and zero glows, gradients, pulsing dots, emojis, or sparkle icons (`IconSparkles`). Use consistent monochrome SVG icons, show logos instead of words for brands and integrations, reserve monospace strictly for literal machine text (code, commands, IDs; dropdown and menu options use body font), and draw charts with straight lines, square marks, and visible isolated points.
-- **Layout and proximity:** Give each view one dominant element. Group related items tightly and separate groups with wider gaps; put each control next to what it changes. Use the project's shared container and full available width before wrapping or truncating (no extra `max-width` on body text; cap only short forms and standalone cards). Put padding on the parent instead of every child, keep one alignment per section, size sibling controls identically, and style or hide default OS scrollbars on inner lists.
-- **Palette and tactile micro-craft** (recipes in [frameworks.md](./references/frameworks.md)): Avoid both generic purple/indigo SaaS slop and blind oatmeal-plus-editorial-serif overcorrection. Prefer calm, low-fatigue surfaces, high-contrast ink, and one deliberate accent. Dial in:
-  - Concentric border radii: `outer_radius = inner_radius + padding`.
-  - Layered translucent hairline shadows instead of heavy solid borders.
-  - Optical alignment on asymmetrical icons and buttons.
-  - Tactile `:active` press (`transform: scale(0.975)`).
-  - Morphing confirmation feedback (e.g., `Copy` -> `Check`).
-  - Purposeful motion: `150-250ms cubic-bezier(0.22, 1, 0.36, 1)` or interruptible spring; never `linear` or `ease-in` on UI chrome, never scale popovers/menus from `0` (start near `0.95-0.96`).
-- **Final subtraction pass:** Critique your own screen, then delete one more layer of unnecessary chrome, copy, and dead plumbing before showing it.
-
-*Done when:* every visible container, badge, shadow, icon, border, and string passes the Motivated Move and deletion checks.
-
-### Step 4: Enforce web interface discipline and accessibility (P0)
-
-Apply **Vercel Web Interface Guidelines** and **gwevans `deslop-ui`**:
-
-- Prevent layout shift everywhere: add `scrollbar-gutter: stable`, reserve space for loading, hover, and selected states, and **never change font weight on selection**.
-- Apply `font-variant-numeric: tabular-nums` and thousands separators to all metrics, money, counts, and table numerals.
-- Use semantic HTML, `aria-label` on icon-only controls, `aria-current="page"` on active navigation, `aria-live="polite"` on toasts and status updates, visible `:focus-visible` rings, and `>= 44x44px` touch targets on mobile.
-- Wire keyboard shortcuts for high-frequency actions, automatically disable them while focus is inside `input`, `textarea`, `select`, or `[contenteditable]`, and hide shortcut-hint chrome on narrow viewports and `pointer: coarse`.
-- Respect `prefers-reduced-motion: reduce`.
-
-*Done when:* keyboard navigation, focus/ARIA semantics, numeric formatting, reduced-motion, and mobile touch constraints are all wired in code.
-
-### Step 5: Real-browser Playwright QA and screenshot review
-
-Read [browser-qa.md](./references/browser-qa.md) and verify in a real browser (Playwright or the project's browser harness):
-
-- Test **desktop (`1280x840`)** and **mobile (`390x844`)** viewports.
-- Assert `0` console errors, `0` uncaught page errors, `0` failed unexpected network requests (`>= 400`), and `0` horizontal overflow (`scrollWidth <= clientWidth`).
-- Exercise the core interactive mutation path and verify in-place DOM updates without full-page navigation, plus Undo restoration, URL tab/filter persistence, and shortcut suppression inside inputs.
-- Capture PNG screenshots of every main view (desktop and mobile) and **inspect every screenshot visually** to catch micro-defects (harsh outlines, clipped labels, leaked desktop hints on mobile, unspaced numbers, misaligned baselines, awkward density).
-- Fix every defect found and re-run verification. If the target is static or unrunnable (screenshot or snippet only), explicitly label implementation claims as `Static-only / Inferred`.
-
-*Done when:* post-fix assertions pass (`0` errors, `0` overflow) and every inspected screenshot is clean.
+1. **Triage and baseline:** Pick mode and tier ceiling, confirm safe backend and test data before touching a browser, run the project's existing typecheck, lint, and tests, and capture baseline browser evidence if runnable.
+2. **Read and contract:** Read routes, handlers, templates or components, tokens, and rendering model. On componentized apps, check P0/P1 structure before styling. Write the 5-line contract and pause if crossing an approval boundary.
+3. **Behavior and structural accessibility:** Apply in-tier interaction and state repairs alongside structural accessibility (semantics, accessible names, keyboard reach, focus order), because both shape markup.
+4. **Subtract, then craft:** Run Keep Test subtraction first, then layout, typography, color, and motion polish, so nothing gets polished and then deleted. Stop subtracting when every remaining element earns its place.
+5. **Verify and report:** Re-run project checks, real-browser QA (including contrast, focus rings, targets, and layout stability), and visual PNG inspection. Run at most 2 additional fix-and-rerun rounds. If a regression remains after round 2, stop, revert only isolated self-authored edits proven not to discard user work or reintroduce a worse defect, and report remaining open items honestly.
 
 ## Output contract
 
-Report:
-1. A compact **`Before / After / Why`** table covering the meaningful behavior, structure, and craft changes.
-2. Verification results: viewports tested, console/page/overflow counts, interactive paths exercised, and screenshots inspected (plus fixes caught during visual review).
-3. Remaining limits or skipped checks (honest, no silent gaps).
+1. **`Before / After / Why`** table covering meaningful behavior, structure, accessibility, and craft changes, plus any `Kept: <tell type>, <evidence>` lines.
+2. **Verification results:** project checks run, viewports tested, console/page/network/overflow counts (separating `pre-existing` from `regression`), interactive flows verified, PNGs inspected, and per-check status (`PASS`, `FAIL`, `ADVISORY`, `SKIPPED`, or `BLOCKED`). Title the verification section `Static-only / Incomplete` if any required check was `BLOCKED` or unrunnable.
+3. **Out-of-scope follow-ups and limits:** `Same issue elsewhere`, `Possibly unused, not removed`, `Proposed, not applied`, and any remaining limits with zero silent gaps.

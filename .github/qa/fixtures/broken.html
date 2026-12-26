@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Broken Fixture</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    .wide { width: 1600px; height: 20px; background: #ddd; }
+    .tiny { width: 16px; height: 16px; padding: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="dup">Broken page</h1>
+    <p id="dup">Duplicate id</p>
+    <div class="wide">Horizontal overflow</div>
+    <input name="orphan">
+    <button class="tiny"></button>
+  </main>
+  <script>
+    console.error("simulated console failure");
+    fetch("/api/missing-endpoint").catch(() => {});
+  </script>
+</body>
+</html>

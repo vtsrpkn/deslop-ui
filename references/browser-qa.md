@@ -1,82 +1,67 @@
-# Real-browser Playwright QA checklist
+# Real-browser QA protocol
 
-Companion to Step 5 of [SKILL.md](../SKILL.md). Never mark a runnable UI finished from source code or unit tests alone.
+Load this reference before baseline capture or Step 5 verification whenever a runnable browser target exists. Never mark a runnable UI done from source inspection or unit tests alone.
 
-## 1. Automated checks to run
+## 1. Pre-browser project checks and safety gate
 
-Use the project's existing Playwright setup, or run a temporary Playwright script outside the repository (for example, in a scratch directory).
+1. **Run project checks first:** find and execute the repo's documented `typecheck`, `lint`, unit, and relevant E2E tests before editing and after the final edit. Record pre-existing failures separately and leave them untouched unless in scope.
+2. **Confirm backend safety before navigation:** verify the target backend and API origin, not just the browser hostname (a `localhost` frontend can talk to a production API). Because even initial page loads can mark items read and an automated Tab walk can trigger `blur` autosaves, run Tab walks and mutating flows only against an isolated or disposable test environment. On live or unknown backends, run load-only inspection or mark checks `BLOCKED`. Never commit screenshots containing PII or real user data into the repo.
 
-Test at least two viewports:
-- **Desktop:** `1280x840`
-- **Mobile:** `390x844` (with `hasTouch: true` when checking coarse-pointer rules)
+## 2. Running the read-only QA collector (`scripts/qa.mjs`)
 
-Assert every item below:
-1. **Zero console errors** (`page.on('console', ...)` for `type === 'error'`).
-2. **Zero uncaught page errors** (`page.on('pageerror', ...)`).
-3. **Zero unexpected failed responses** (`status >= 400` on app assets or API mutations).
-4. **Zero horizontal overflow** on every tab/view and both viewports:
-   `document.documentElement.scrollWidth <= window.innerWidth`
-5. **In-place mutation without full navigation:** trigger the primary action (approve, save, toggle, filter) and verify navigation count does not increment while DOM state and counters update immediately.
-6. **Undo / revert path** (when implemented): click Undo or press `Z` and verify the item and counter return to their previous state.
-7. **URL state persistence** (when tabs or filters exist): switch tab or apply a filter, verify the URL updates, reload the page, and confirm the same state restores.
-8. **Keyboard safety:** focus an `input` or `textarea`, press single-key shortcuts (e.g. `J`, `K`, `A`, `R`, `Z`), and confirm they type into the field instead of triggering app actions.
-9. **Screenshots:** save `fullPage: false` (above-the-fold) and, when long lists or tables matter, `fullPage: true` PNGs for every primary screen on desktop and mobile.
+Harness priority: (1) the project's existing Playwright or browser E2E harness for interactive flows, (2) `scripts/qa.mjs` for consistent baseline and page-level checks, (3) an agent browser tool following the same rules.
 
-## 2. Minimal Playwright skeleton (Python)
+`scripts/qa.mjs` uses Node built-ins only and resolves `playwright`, `@playwright/test`, or `playwright-core` from the project, then from `FIX_UI_QA_MODULES`. It never edits `package.json`. If Playwright is unavailable, it exits with code `2` (`BLOCKED`) and prints a scratch-directory install hint.
 
-```python
-from playwright.sync_api import sync_playwright
+```bash
+# Baseline before edits (output in OS temp dir, never inside the repo)
+node scripts/qa.mjs --url "http://127.0.0.1:3000/settings" \
+  --ready "main h1" --out "/tmp/fix-ui-before"
 
-URL = "http://127.0.0.1:PORT/"
-OUT = "/path/to/scratch"
-console_errors, page_errors, bad_responses = [], [], []
-
-with sync_playwright() as p:
-    browser = p.chromium.launch()
-
-    # Desktop
-    ctx = browser.new_context(viewport={"width": 1280, "height": 840})
-    page = ctx.new_page()
-    page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
-    page.on("pageerror", lambda e: page_errors.append(str(e)))
-    page.on("response", lambda r: bad_responses.append((r.status, r.url)) if r.status >= 400 else None)
-
-    page.goto(URL, wait_until="networkidle")
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Desktop overflow"
-    page.screenshot(path=f"{OUT}/desktop_home.png")
-    ctx.close()
-
-    # Mobile
-    mctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
-    mpage = mctx.new_page()
-    mpage.goto(URL, wait_until="networkidle")
-    assert mpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Mobile overflow"
-    mpage.screenshot(path=f"{OUT}/mobile_home.png")
-    mctx.close()
-
-    browser.close()
-
-assert not console_errors, console_errors
-assert not page_errors, page_errors
-assert not bad_responses, bad_responses
+# Post-fix diff against baseline (add --tab-walk only on safe/disposable envs)
+node scripts/qa.mjs --url "http://127.0.0.1:3000/settings" \
+  --ready "main h1" --out "/tmp/fix-ui-after" \
+  --baseline "/tmp/fix-ui-before/report.json" --tab-walk
 ```
 
-Use an isolated or test database, or run read-only checks, if running mutations against live state is unsafe.
+Useful flags:
+- `--first-party <origin>` (repeatable): mark an additional API or asset origin as first-party. By default, first-party includes the page origin, all loopback hosts, `*.localhost`, `*.local`, and `*.test`.
+- `--storage-state <file>`: load authenticated browser state. The report records the final URL so an unexpected redirect to `/login` fails explicitly.
+- `--reflow`: also run a `320px` width overflow check for WCAG reflow.
+- `--color-scheme dark` (or `light`): capture alternate theme when supported.
 
-## 3. Visual screenshot review checklist
+What `scripts/qa.mjs` enforces automatically:
+- **Every viewport gets listeners before `goto`:** desktop `1280x840` and mobile `390x844` (`hasTouch: true, isMobile: true, deviceScaleFactor: 2`), capturing `console` (`error`), `pageerror`, `response` (`>= 400`), and `requestfailed` (ignoring navigation `ERR_ABORTED`).
+- **No `networkidle`:** waits for `domcontentloaded`, visible `--ready` locator (`.first()`), `document.fonts.ready` raced against a 3s timeout, and `[aria-busy="true"]` clearing within 5s.
+- **Origin visibility and no global 4xx ignore list:** prints every origin receiving fetch/XHR (surfacing accidental non-loopback backends). First-party `>= 400` responses are `FAIL`; third-party failures are reported explicitly. Expected 4xx (like `422` validation) belongs inside the specific flow test, never in a global ignore list.
+- **Normalized baseline diff:** normalizes hashed asset names, ports, and stack `line:col` so findings classify cleanly as `fixed`, `FAIL (pre-existing)`, or `FAIL` (regression). Without a baseline, mark failures `FAIL (origin unknown)`.
+- **Deterministic gates vs `ADVISORY` heuristics:** deterministic checks (`console`, `pageerror`, first-party network errors, `scrollWidth <= clientWidth` overflow naming offending elements, focus on `<body>` or Tab trap, unlabeled inputs, unnamed controls, duplicate IDs, and `axe-core` when resolvable) gate `PASS`/`FAIL`. Heuristic checks (computed focus-ring heuristics, `< 24x24px` target candidates) report `ADVISORY` so they trigger inspection without false passes or brittle failures.
 
-Open **every** captured PNG and look specifically for:
+## 3. Flow checks, statuses, and fix cap
 
-- **Above the fold:** Primary workspace and one clear dominant element are visible on a 14-inch laptop (`1280x840`) and mobile (`390x844`). No tall stacked banners, redundant headers, or always-open config forms pushing work down.
-- **No slop chrome or fake proof:** Zero colored left-border accents, nested borders or cards, sparkle icons (`IconSparkles`), emojis, all-caps or zero-padded eyebrows (`01`), separator-joined strings (`·`, `|`), duplicated facts, or invented placeholder metrics.
-- **Hierarchy and primary action:** At most one filled primary button per view, exact-action labels (`Create X`, not `Submit`), full-row click affordances visible before hover, and consistent sizing across sibling controls.
-- **Stability and inner scrollbars:** No layout shift on hover or selection (no font-weight jump), no chained skeletons or loading empty-state flashes, and no heavy default OS scrollbars inside nested panes.
-- **Outline and border harshness:** Focus and active outlines are calm and intentional (avoid thick solid rings on resting cards); layered hairline depth reads cleanly.
-- **Desktop hint leakage on mobile:** No `[J]`, `[K]`, `⌘K`, or keyboard-legend icons cluttering `390px` touch screens.
-- **Numeric polish:** Tabular numerals align vertically in columns; large amounts and counts include thousands separators; units are consistent.
-- **Icon and baseline alignment:** Inline SVG icons sit optically centered beside text labels; zero stray emojis in chrome.
-- **Truncation and wrapping:** No clipped labels, colliding badges, orphan one-word buttons, or awkward multi-line nav links.
-- **Density and hierarchy:** Primary items breathe; secondary metadata stays quiet; lists use hairlines rather than nested boxes.
-- **State clarity:** Loading, empty, warning, and active states are clear without pulsing noise.
+For Tier B or C changes (and in `fix`/`redesign` modes), exercise affected flows in a safe environment via the project harness or Playwright:
+- In-place update without unexpected navigation (when applicable) and persistence across reload.
+- Failure rollback under a forced 500 or network failure, double-click deduplication, and server-verified Undo (when implemented).
+- URL state restoration across Back, Forward, reload, and pasted links.
+- Focus recovery after item removal and shortcut suppression inside `input`, `textarea`, `select`, and `[contenteditable]` (when shortcuts exist).
 
-Fix every defect spotted, re-run the script, and re-inspect the updated PNGs before shipping.
+Status taxonomy (never fold `SKIPPED` or `BLOCKED` into `PASS`):
+- `PASS`: executed and met the criterion.
+- `FAIL`: executed and failed (`FAIL (pre-existing)` or `FAIL (origin unknown)` when applicable).
+- `ADVISORY`: heuristic candidate requiring visual or manual verification.
+- `SKIPPED`: not applicable, with reason.
+- `BLOCKED`: required check could not run (unsafe live env, missing tool, or static-only target). Any required `BLOCKED` check requires titling the report `Static-only / Incomplete`.
+
+Run at most **2 additional fix-and-rerun cycles** after the initial post-edit check (3 checks total). If a regression remains after round 2, stop, revert only isolated self-authored edits proven not to discard user work or reintroduce a worse defect, and report remaining open items honestly.
+
+## 4. Visual PNG review checklist
+
+Open and inspect **every** captured PNG (affected screens and states only, desktop and mobile, plus full-page PNGs when long lists matter). Limit screenshot review to what is actually visible on static images:
+
+- **Above the fold:** primary workspace and focal element are visible at `1280x840` and `390x844` without stacked banners or open config forms pushing work down.
+- **No remaining slop:** zero unapproved AI tells (colored left borders, nested cards, sparkles, emojis, eyebrows, resting-state pills, fake metrics).
+- **Hierarchy and action clarity:** one clear primary action per decision region, exact action verbs, legible secondary metadata.
+- **Clipping and wrapping:** no clipped text, colliding badges, awkward multi-line nav links, or squeezed controls.
+- **Alignment and numerals:** inline icons sit optically centered beside text; tabular columns align cleanly.
+- **Focus and theme rendering:** visible calm focus rings, clean borders/elevation in both light and dark themes (and `forced-colors` when checked), and no leaked desktop shortcut hints cluttering mobile.
+- **State clarity:** loading, empty, error, and warning states read cleanly without visual noise. Contrast judged visually without `axe` must be labeled `Inferred`.
